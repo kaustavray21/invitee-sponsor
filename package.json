@@ -1,0 +1,21 @@
+{
+  "name": "invitee-sponsor",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "emulators": "firebase emulators:start --project demo-invitee-sponsor",
+    "seed": "node scripts/seed.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "test:rules": "firebase emulators:exec --project demo-invitee-sponsor \"node scripts/seed.mjs && node scripts/smoke.mjs\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "firebase": "^13.5.0",
+    "firebase-admin": "^14.6.0",
+    "firebase-tools": "^15.39.0"
+  },
+  "private": true
+}
