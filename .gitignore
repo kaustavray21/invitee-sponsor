@@ -1,6 +1,21 @@
 # Dependencies
 node_modules/
 
+# Flutter / Dart build output
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+
+# Android / Gradle / Kotlin
+.gradle/
+.kotlin/
+.cxx/
+local.properties
+**/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+
 # Firebase emulators and CLI
 *-debug.log
 firebase-debug*.log
