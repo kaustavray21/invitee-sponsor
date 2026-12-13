@@ -1,0 +1,95 @@
+rules_version = '2';
+
+// Invitee Sponsor v1 rules. Invariants S1–S6 are described in PLAN.md §3.3.
+// All money here is dummy: clients write totals directly. Real payments must
+// move these writes to Cloud Functions (PLAN.md §5).
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signedIn() { return request.auth != null && request.auth.token.email != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function userPath() { return /databases/$(db)/documents/users/$(request.auth.uid); }
+    function isAdmin() {
+      return signedIn() && exists(userPath()) && get(userPath()).data.role == 'admin';
+    }
+    function myRole() { return get(userPath()).data.role; }
+    function weddingData(wid) { return get(/databases/$(db)/documents/weddings/$(wid)).data; }
+    function isCouple(wid) { return signedIn() && myEmail() in weddingData(wid).coupleEmails; }
+    function isGuest(wid) {
+      return signedIn() && exists(/databases/$(db)/documents/weddings/$(wid)/guests/$(myEmail()));
+    }
+
+    // S5: nobody makes themselves admin; only admins change roles.
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role in ['couple', 'guest']
+        && request.resource.data.email == myEmail();
+      allow update: if isAdmin()
+        || (signedIn() && request.auth.uid == uid
+            && request.resource.data.role == resource.data.role);
+    }
+
+    match /weddings/{wid} {
+      // S2
+      allow read: if isAdmin() || (signedIn() && myEmail() in resource.data.coupleEmails) || isGuest(wid);
+      // S1
+      allow create: if signedIn() && myEmail() in request.resource.data.coupleEmails
+        && (myRole() == 'couple' || isAdmin());
+      allow update: if isAdmin() || isCouple(wid) || (isGuest(wid) && guestRaisesTotals());
+      allow delete: if isAdmin();
+
+      // S3: a guest may only raise the totals map.
+      function guestRaisesTotals() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totals'])
+          && request.resource.data.totals.funded > resource.data.totals.funded
+          && request.resource.data.totals.sponsorsCount >= resource.data.totals.sponsorsCount;
+      }
+
+      // S6: the gate code is for the couple and admins only.
+      match /private/{doc} {
+        allow read, write: if isCouple(wid) || isAdmin();
+      }
+
+      match /guests/{gemail} {
+        allow read: if isCouple(wid) || isAdmin() || (signedIn() && gemail == myEmail());
+        allow create, delete: if isCouple(wid) || isAdmin();
+        allow update: if isCouple(wid) || isAdmin()
+          || (signedIn() && gemail == myEmail() && guestSelfUpdate(wid));
+
+        function guestSelfUpdate(wid) {
+          let d = request.resource.data;
+          let o = resource.data;
+          let keys = d.diff(o).affectedKeys();
+          return
+            // S3: sponsoredTotal only goes up
+            (keys.hasOnly(['sponsoredTotal']) && d.sponsoredTotal > o.sponsoredTotal)
+            // S4: check-in needs the real gate code and the minimum sponsorship
+            || (keys.hasOnly(['checkedIn', 'checkedInAt', 'gateCode'])
+                && d.checkedIn == true && o.checkedIn == false
+                && d.gateCode == get(/databases/$(db)/documents/weddings/$(wid)/private/gate).data.code
+                && o.sponsoredTotal >= weddingData(wid).minSponsorAmount);
+        }
+      }
+
+      match /sponsorships/{sid} {
+        allow read: if isCouple(wid) || isAdmin()
+          || (signedIn() && resource.data.guestEmail == myEmail());
+        // S3
+        allow create: if isGuest(wid)
+          && request.resource.data.guestEmail == myEmail()
+          && request.resource.data.amount is number
+          && request.resource.data.amount > 0
+          && request.resource.data.status == 'paid_dummy';
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // Lets a signed-in guest find the weddings they're on.
+    match /guestIndex/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.email == myEmail());
+      allow create, update: if isAdmin() || isCouple(request.resource.data.weddingId);
+      allow delete: if isAdmin() || isCouple(resource.data.weddingId);
+    }
+  }
+}
