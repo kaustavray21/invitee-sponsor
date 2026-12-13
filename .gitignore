@@ -1,6 +1,35 @@
+# Dependencies
 node_modules/
+
+# Firebase emulators and CLI
 *-debug.log
 firebase-debug*.log
 firestore-debug.log
 ui-debug.log
 .emulator-data/
+.firebase/
+
+# Logs and coverage
+*.log
+coverage/
+
+# Secrets and local config (never commit)
+.env
+.env.*
+*.keystore
+*.jks
+key.properties
+service-account*.json
+google-services.json
+GoogleService-Info.plist
+
+# Editors and OS
+.idea/
+.vscode/
+*.iml
+*.swp
+.DS_Store
+Thumbs.db
+
+# Personal notes
+git-details.md
